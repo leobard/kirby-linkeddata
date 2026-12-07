@@ -7,5 +7,13 @@
             "name": "Leo \"Leobard\" Sauermann"
         }
     ],
-	"type": "kirby-plugin"
+	"type": "kirby-plugin",
+    "require": {
+        "getkirby/composer-installer": "^1.2"
+    },
+    "config": {
+        "allow-plugins": {
+            "getkirby/composer-installer": true
+        }
+    }
 }
