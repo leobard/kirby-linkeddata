@@ -38,6 +38,9 @@ composer require leobard/kirby-linkeddata
 ## 2. Annotate your blueprints
 Add these annotations to your blueprint:
 - `rdftype` to state that pages created with the blueprint are also instances of a RDF class.
+  A single page can override it with a content field `rdftype` (e.g. `Rdftype: schema:Organization`
+  in its content file): if set, it is read first and replaces the blueprint's `rdftype`.
+  This also gives a type to pages whose blueprint has none.
 - `rdfproperty` to state that the value of a field is also the object of a RDF statement with this property. 
 
 For [the starterkit about.yml blueprint](https://github.com/getkirby/starterkit/blob/main/site/blueprints/pages/about.yml), it works like this:
@@ -67,7 +70,19 @@ fields:
     rdfproperty: schema:telephone
 ```
 
-Hint: Use the AI skill "[schemaorg-that-blueprint](skills/schemaorg-that-blueprint.md)" to get AI support when annotating blueprints. 
+Hint: Use the AI skill "[schemaorg-that-blueprint](skills/schemaorg-that-blueprint.md)" to get AI support when annotating blueprints.
+
+Hint: add multiple values for rdfproperty to create multiple statements with each property + the same value.
+```yaml
+  phone:
+    label: Phone
+    type: tel
+    rdfproperty: 
+      # Creating two statements with different properties from one value.
+      # Appears like a duplicate, but can useful like a fax machine + phone on the same line.
+      - schema:telephone
+      - schema:faxNumber
+```
 
 ## 3. Call the snippet from your page template
 Open your page template and call `snippet('linkeddata/forpage');`.
@@ -80,7 +95,62 @@ For [the starterkit about.php template](https://github.com/getkirby/starterkit/b
 <?php snippet('footer') ?>
 ```
 
-## 4. Validate it
+## 4. Optional: filter, languages and computed statements
+
+### Filter by graph steps
+A page links to other pages (`pages` fields), which link to more pages. Linked pages with an `rdftype`
+are described in the same JSON-LD, at any depth. By default all their mapped fields are included.
+
+While following links, the plugin remembers the path from the starting page as *graph steps*, one per
+followed link:
+
+- `uri`: the `@id` of the visited node
+- `property`: the property that was followed from this node
+
+To include a field only on a certain path, annotate it with `rdfincludewhengraphsteps`. Use it for
+statements that belong only on the resource's own page, e.g. its rating:
+
+```yaml
+fields:
+  rating:
+    rdfproperty: schema:aggregateRating
+    # only when this resource is the mainEntity of the starting page
+    rdfincludewhengraphsteps:
+      - property: schema:mainEntity
+```
+
+- The listed steps must equal the **whole path**: same order and same length.
+- In each listed step, `uri` and `property` are both optional. Those that are set must match.
+- The starting page has an empty path, so the field above is not included when the resource itself is
+  the starting page. An empty list (`rdfincludewhengraphsteps: []`) includes a field only there.
+- On a `pages` field, the annotation decides whether the link is included and followed at all.
+
+`generateJsonLD($graphSteps)` optionally takes steps that were already taken before the page. Computed
+statements in page models can apply the same rule with `LinkedDataForPage::isExcluded()`.
+
+**No endless recursion:** each resource is described at most once per document. When a resource that
+was already described is linked again (e.g. page → `mainEntity` → app → `mainEntityOfPage` → page),
+it is rendered as a node reference `{"@id": …}`.
+
+### Languages
+On a multi-language site, the value of a translatable text field (`text`, `textarea`, `writer`,
+`markdown`, `list`, `tags`; Kirby's `translate` defaults to `true`) is rendered as a language-tagged string
+`{"@value": "…", "@language": "de"}`. The language is the one the value actually comes from: when
+Kirby falls back to the default language for a missing translation, the tag says so. Fields with
+`translate: false` and all other field types (e.g. `url`) are plain strings.
+
+HTML in `writer` and `textarea` fields is reduced to plain text (`LinkedDataForPage::plainText()`).
+
+### Statements from PHP
+
+- **Page model**:  Add a page model and let it implement interface PageMoreLinkedData to add computed statements to a node generated for a page.
+
+- **Statements from the caller**: `generateJsonLD(extra: $extra)` adds `$extra[@id]` (property => value)
+  to that resource whenever it is described, e.g. the reviews a page shows:
+  `[$appId => ['review' => [$review1, $review2]]]`.
+  Snippet: `snippet('linkeddata/forpage', ['extra' => [...]])`.
+
+## 5. Validate it
 - If it is schema.org, validate it using [validator.schema.org](https://validator.schema.org/).
 - If it is RDF, see if the [easyrdf.org/converter](https://www.easyrdf.org/converter) parses it.
 
@@ -155,6 +225,8 @@ kirby-linkeddata uses by default the `$page->url()` for identifying the resource
 
 The RDF resource id from the starterkit example is `https://www.example.com/about`.
 
+To override it, give the page a `rdfcanonicalurl` content field or define a `rdfcanonicalurl()` method in its page model (returning a string or a Field). If it yields a non-empty value, that is used as `@id`; otherwise the plugin falls back to `$page->url()`.
+
 Formally this is "**not cool**". 
 
 Yeah, "not cool" or "uncool" are W3C terms used by multiple people there (TimBl started the tradition). Who would have thought. The author of this plugin, Leobard, was the initiator and one of the authors of the W3C Interest Group Note "[Cool URIs for the Semantic Web](https://www.w3.org/TR/cooluris/)".
@@ -168,6 +240,11 @@ If you want to help this plugin to reach the level of coolness I defined as W3C,
 See [issue#4: Make the URLs cool, implement content-negotiation](https://github.com/leobard/kirby-linkeddata/issues/4)
 
 # Development
+
+## Tests
+PHPUnit tests are in `tests/` (in-memory Kirby site, no files needed). Run them from the plugin folder
+with `vendor/bin/phpunit` after installing PHPUnit, e.g. `composer require --dev phpunit/phpunit:^11`.
+Inside a Kirby site, `tests/bootstrap.php` uses the site's Kirby when the plugin has no own vendor folder.
 
 ## Representation of RDF in PHP: JSON-LD as array
 This plugin intentionally currently uses a minimalistic RDF representation: the RDF graph is represented using a PHP `array` object that is later converted to JSON-LD using `json_encode()`. 

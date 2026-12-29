@@ -3,7 +3,8 @@ use Kirby\Filesystem\F;
 
 
 F::loadClasses([
-	'Leobard\\KirbyLinkedData\LinkedDataForPage' =>  'src/LinkedDataForPage.php'
+	'Leobard\\KirbyLinkedData\LinkedDataForPage' =>  'src/LinkedDataForPage.php',
+	'Leobard\\KirbyLinkedData\PageMoreLinkedData' =>  'src/PageMoreLinkedData.php'
 ], __DIR__);
 
 Kirby::plugin(

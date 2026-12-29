@@ -1,0 +1,27 @@
+<?xml version="1.0"?>
+<!--
+  PHPUnit configuration of kirby-linkeddata (same settings as kirby-lingohub/phpunit.xml).
+  Run from this folder: composer install, then vendor/bin/phpunit
+  Diagnostics go into assertion messages or temp files, never stdout (.junie/guidelines.md, PHPUnit section).
+-->
+<phpunit
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:noNamespaceSchemaLocation="https://schema.phpunit.de/11.0/phpunit.xsd"
+	bootstrap="tests/bootstrap.php"
+	colors="true"
+	displayDetailsOnIncompleteTests="true"
+	displayDetailsOnSkippedTests="true"
+	displayDetailsOnTestsThatTriggerDeprecations="true"
+	displayDetailsOnTestsThatTriggerErrors="true"
+	displayDetailsOnTestsThatTriggerNotices="true"
+	displayDetailsOnTestsThatTriggerWarnings="true"
+	stderr="true"
+	cacheDirectory=".phpunit.cache"
+	requireCoverageMetadata="false"
+>
+  <testsuites>
+    <testsuite name="Plugin">
+      <directory>./tests</directory>
+    </testsuite>
+  </testsuites>
+</phpunit>

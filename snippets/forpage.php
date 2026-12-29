@@ -1,15 +1,15 @@
 <?php
+/**
+ * Prints the JSON-LD of $page as <script type="application/ld+json">.
+ *
+ * Optional snippet data:
+ * - $extra: statements contributed per resource URI, see LinkedDataForPage::generateJsonLD()
+ */
 use Leobard\KirbyLinkedData\LinkedDataForPage;
 
-$linkedDataForPage = new LinkedDataForPage($page);
-$jsonLD = $linkedDataForPage->generateJsonLD();
-if (size($jsonLD) == 0)
+$jsonLD = (new LinkedDataForPage($page))->generateJsonLDString(extra: $extra ?? []);
+// empty: the blueprint defines no rdftype
+if ($jsonLD === '')
     return;
 ?>
-<script type="application/ld+json">
-<?= json_encode(
-    $jsonLD,
-    JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT
-); ?>
-
-</script>
+<script type="application/ld+json"><?= $jsonLD ?></script>
