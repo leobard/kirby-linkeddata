@@ -9,8 +9,8 @@ Kirby LinkedData for SEO is a plugin that maps fields from your pages (blueprint
 - Use the AI skill "[schemaorg-that-blueprint](skills/schemaorg-that-blueprint.md)" to get AI support when annotating blueprints. 
 - Complex mappings can be done in PHP code by letting a [Page model](https://getkirby.com/docs/guide/templates/page-models) implement  [interface PageMoreLinkedData](src/PageMoreLinkedData.php).
 
-> [!INFO]
-> This plugin is in an early state and does what it should. You can help extending it with useful features, see [issues](https://github.com/leobard/kirby-linkeddata/issues).
+> [!NOTE]
+> This plugin is in an early state and does what it should. You can help extending it! There are already some ideas for useful features, see [issues](https://github.com/leobard/kirby-linkeddata/issues).
 
 # Example
 
