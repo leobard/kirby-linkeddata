@@ -2,8 +2,10 @@
 
 namespace Leobard\KirbyLinkedData;
 
+use Kirby\Cms\App;
 use Kirby\Cms\Blueprint;
 use Kirby\Cms\Page;
+use Kirby\Content\Content;
 use Kirby\Content\Field;
 use Kirby\Toolkit\Str;
 
@@ -43,6 +45,21 @@ class LinkedDataForPage
      * close the <script> tag too early.
      */
     public const int JSON_FLAGS = JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG;
+
+    /**
+     * Cache for RDF-relevant blueprint data per App and template, see blueprintDataCache().
+     * Keyed weakly by App, so that a new Kirby instance (e.g. in tests) starts empty.
+     *
+     * @var \WeakMap<App, array<string, array{rdftype: mixed, fields: array}>>|null
+     */
+    private static ?\WeakMap $blueprintData = null;
+
+    /**
+     * Cache for the content of the page per language code, see contentCache().
+     *
+     * @var array<string, Content>
+     */
+    private array $content = [];
 
     /**
      * The blueprint of the page (cached by Page::blueprint()).
@@ -105,6 +122,61 @@ class LinkedDataForPage
     }
 
     /**
+     * Returns the blueprint-level `rdftype` and the field definitions of the page.
+     *
+     * Results are cached in self::$blueprintData as parsing a blueprint takes time.
+     * Rendering multiple pages is thus faster.
+     *
+     * @return array{rdftype: mixed, fields: array<string, array>}
+     */
+    private function blueprintDataCache(): array
+    {
+        self::$blueprintData ??= new \WeakMap();
+        $kirby    = $this->page->kirby();
+        $template = $this->page->intendedTemplate()->name();
+
+        if (isset(self::$blueprintData[$kirby][$template])) {
+            return self::$blueprintData[$kirby][$template];
+        }
+
+        $blueprint = $this->blueprint;
+        $data = ['rdftype' => $blueprint->rdftype(), 'fields' => $blueprint->fields()];
+
+        // Do not share a fallback blueprint (`pages/default`): a page can hold one that was read
+        // before the App had registered all blueprints
+        if ($blueprint->name() === 'pages/' . $template) {
+            // a WeakMap throws on nested writes to a missing key, so create the entry first
+            self::$blueprintData[$kirby] ??= [];
+            self::$blueprintData[$kirby][$template] = $data;
+        }
+        return $data;
+    }
+
+    /**
+     * Returns the blueprint definition of one field, or an empty array if the blueprint lacks it.
+     * Shared by all pages of the template, see blueprintDataCache(). For page models that pass a field
+     * to fieldToJsonLDValue() themselves.
+     *
+     * @param string $name lowercase field name
+     */
+    public function fieldBlueprint(string $name): array
+    {
+        return $this->blueprintDataCache()['fields'][$name] ?? [];
+    }
+
+    /**
+     * Returns the content of the page in the current language.
+     *
+     * Cached in $this->content, because every Page::content() call checks the content file on
+     * disk. The cache only lives as long as this object.
+     */
+    private function contentCache(): Content
+    {
+        $language = $this->page->kirby()->language()?->code() ?? '';
+        return $this->content[$language] ??= $this->page->content();
+    }
+
+    /**
      * Returns the RDF class of the page, e.g. `schema:Organization`, or null if it has none.
      *
      * The page's content field `rdftype` is read first and, if set, overrides the
@@ -115,12 +187,12 @@ class LinkedDataForPage
     public function rdfType(): ?string
     {
         // content first: a page-level type overrides the blueprint's type
-        $field = $this->page->content()->get('rdftype');
+        $field = $this->contentCache()->get('rdftype');
         if ($field->isNotEmpty()) {
             return trim($field->value());
         }
 
-        $type = $this->blueprint->rdftype();
+        $type = $this->blueprintDataCache()['rdftype'];
         return empty($type) ? null : $type;
     }
 
@@ -151,11 +223,12 @@ class LinkedDataForPage
 
         $node = ['@type' => self::term($type), '@id' => $id];
 
-        foreach ($this->blueprint->fields() as $name => $fieldBlueprint) {
+        $content = $this->contentCache();
+        foreach ($this->blueprintDataCache()['fields'] as $name => $fieldBlueprint) {
             if (!isset($fieldBlueprint['rdfproperty']) || self::isExcluded($fieldBlueprint, $graphSteps)) {
                 continue;
             }
-            $field = $this->page->content()->get($name);
+            $field = $content->get($name);
             if ($field->isNotEmpty()) {
                 // null = no value left (e.g. all referenced pages deleted): omit the property
                 $value = $this->fieldToJsonLDValue($field, $fieldBlueprint, $graphSteps, $visited, $extra);
